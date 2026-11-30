@@ -135,7 +135,9 @@ test('each page the listener answers is a whole page of its own, never cached; a
 test('closing the callback clears its timer so the command exits naturally', () => {
     const module = new URL('../src/auth/loopback.mjs', import.meta.url).href;
     const program = 'const { listen } = await import(' + JSON.stringify(module) + '); const one = listen({ state: "S", issuer: "https://example.invalid" }); await one.ready; one.close(); await one.answer;';
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], { timeout: 2000, encoding: 'utf8' });
+    // A timer left running holds the program for its full five minutes; thirty seconds still tells
+    // that apart, and leaves room for a Node that takes seconds to start on a busy machine
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], { timeout: 30000, encoding: 'utf8' });
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, result.stderr);
 });

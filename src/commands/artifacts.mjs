@@ -20,10 +20,17 @@ export const MAX_PAGES = 50;
 
 const visibilityOf = (paste) => paste.visibility + (paste.sealed ? ', encrypted' : '');
 
+/** The e-signing filters, as the site takes them (SigningFilter). */
+export const SIGNING_SWITCHES = ['on', 'off'];
+export const SIGNING_STATUSES = ['unsent', 'out', 'completed', 'declined', 'cancelled'];
+
+/** What the SIGNING column says: off, on (never sent), or where its latest request stands. */
+const signingOf = (paste) => (paste.signing_status ?? (paste.signing ? 'on' : (paste.signing === false ? 'off' : '')));
+
 const list = {
     name: 'list',
-    summary: 'List your artifacts, filtered by words, folder or visibility',
-    usage: 'markest list [--search <words>] [--folder <name>] [--visibility <v>]',
+    summary: 'List your artifacts, by words, folder, visibility or e-signing',
+    usage: 'markest list [--search <words>] [--folder <name>] [--visibility <v>] [--signing on|off] [--signing-status <s>]',
     help: `List your artifacts, newest first.
 
 Usage:
@@ -33,6 +40,9 @@ Options:
   --search <words>      Only those whose title or text holds them
   --folder <name>       Only those filed in this folder
   --visibility <v>      Only public, unlisted or private ones
+  --signing <on|off>    Only those with e-signing switched on, or off
+  --signing-status <s>  Only those whose latest signing request is: unsent (never
+                        sent), out, completed, declined or cancelled
   --limit <n>           At most this many (default 100)
   --offset <n>          Start after this many
   --all                 Every page, not only the first
@@ -44,6 +54,8 @@ Needs a key with list_own.
         search: { type: 'string' },
         folder: { type: 'string' },
         visibility: { type: 'string' },
+        signing: { type: 'string' },
+        'signing-status': { type: 'string' },
         limit: { type: 'string' },
         offset: { type: 'string' },
         all: { type: 'boolean' },
@@ -57,7 +69,11 @@ Needs a key with list_own.
         const offset = number('offset');
         if (Number.isNaN(limit) || limit === 0) return { usageError: '--limit is a number from 1' };
         if (Number.isNaN(offset)) return { usageError: '--offset is a number' };
-        return { search: values.search ?? '', folder: values.folder ?? '', visibility: visibility.visibility, limit, offset: offset ?? 0, all: Boolean(values.all) };
+        const signing = values.signing === undefined ? null : String(values.signing).toLowerCase();
+        if (signing !== null && !SIGNING_SWITCHES.includes(signing)) return { usageError: '--signing is on or off' };
+        const signingStatus = values['signing-status'] === undefined ? null : String(values['signing-status']).toLowerCase();
+        if (signingStatus !== null && !SIGNING_STATUSES.includes(signingStatus)) return { usageError: '--signing-status is one of ' + SIGNING_STATUSES.join(', ') };
+        return { search: values.search ?? '', folder: values.folder ?? '', visibility: visibility.visibility, signing, signingStatus, limit, offset: offset ?? 0, all: Boolean(values.all) };
     },
     needsKey: () => true,
     async run(ctx) {
@@ -67,6 +83,8 @@ Needs a key with list_own.
             if (ctx.search !== '') query.query = ctx.search;
             if (ctx.folder !== '') query.folder = ctx.folder;
             if (ctx.visibility) query.visibility = ctx.visibility;
+            if (ctx.signing) query.signing = ctx.signing;
+            if (ctx.signingStatus) query.signing_status = ctx.signingStatus;
             if (ctx.limit !== null) query.limit = String(ctx.limit);
             const first = (await rest.request('GET', '/api/v1/pastes', { query, idempotent: true })).body;
             const pastes = [...(first.pastes ?? [])];
@@ -77,10 +95,12 @@ Needs a key with list_own.
             }
             return { pastes, total: first.total ?? pastes.length, count: pastes.length, has_more: pastes.length < (first.total ?? 0) };
         }, (found) => {
-            const rows = found.pastes.map((paste) => ({ ...paste, shown: visibilityOf(paste), updated: when(paste.updated_at) }));
+            const rows = found.pastes.map((paste) => ({ ...paste, shown: visibilityOf(paste), signed: signingOf(paste), updated: when(paste.updated_at) }));
             if (found.has_more) ctx.stderr.write(found.count + ' of ' + found.total + ' shown; --all for every one.\n');
+            // A site older than e-signing says nothing of it, and gets no empty column
+            const signing = found.pastes.some((paste) => paste.signing !== undefined) ? [{ key: 'signed', label: 'SIGNING' }] : [];
             return table(rows, [
-                { key: 'id', label: 'ID' }, { key: 'shown', label: 'VISIBILITY' }, { key: 'document_count', label: 'DOCS' },
+                { key: 'id', label: 'ID' }, { key: 'shown', label: 'VISIBILITY' }, ...signing, { key: 'document_count', label: 'DOCS' },
                 { key: 'updated', label: 'UPDATED (UTC)' }, { key: 'title', label: 'TITLE' },
             ]);
         });

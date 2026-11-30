@@ -28,7 +28,7 @@ or run it from a checkout with `node bin/markest.mjs`, or `npm link` there to pu
 | `draft <file\|folder>` | Publish without an account: live for a day unless claimed |
 | `read <artifact> [<path>]` | Print one document |
 | `pull <artifact> <folder>` | Write every document into a folder |
-| `list` | Your artifacts, filtered by words, folder or visibility |
+| `list` | Your artifacts, filtered by words, folder, visibility or e-signing |
 | `show <artifact>` | One artifact's settings and documents |
 | `set <artifact>` | Its title, folder, tags, opening document, expiry, password, burning, versions, image copies |
 | `visibility <v> <artifact>…` | Make artifacts public, unlisted or private |
@@ -46,13 +46,14 @@ or run it from a checkout with `node bin/markest.mjs`, or `npm link` there to pu
 | `views <artifact>…` | How often they were read |
 | `preview <artifact>` | The picture it shows where it is listed |
 | `grep <pattern>` | Search your artifacts' documents |
+| `secret list\|set\|run <artifact>` | Its secret slots: list them, fill one (`--sealed` seals the value here), or run a command with secrets in its environment |
 | `keys` | The keys of encrypted artifacts this machine keeps |
 | `mcp` | Run the local MCP server for encrypted artifacts |
 | `tools`, `call <tool>` | List and run any of the site's agent tools |
 
 An artifact is named by its id or by any of its addresses. `markest help <command>` shows each command's options. Every command takes `--url <site>` (default `https://marke.st`, or `MARKEST_URL`) and `--json`, which prints one JSON object instead. A refusal is `{"error": …, "status": …}`; when `delete` or `pull` is refused partway, a second line says what was already done (`{"deleted": [...]}`) or what was refused (`{"refused": [...]}`).
 
-**Which plan features they use.** `publish`, `draft`, `read`, `pull`, `list`, `show`, `set`, `visibility`, `delete`, `images` and `versions` use the REST API, which your plan's API access opens. `diff`, `restore`, `comments`, `reply`, `resolve`, `link --signed`, `collaborators`, `fork`, `views`, `preview`, `grep`, `tools` and `call` use the site's agent tools, which your plan's agent (MCP) access opens; the site says so when it does not.
+**Which plan features they use.** `publish`, `draft`, `read`, `pull`, `list`, `show`, `set`, `visibility`, `delete`, `images`, `versions` and `secret` use the REST API, which your plan's API access opens. `diff`, `restore`, `comments`, `reply`, `resolve`, `link --signed`, `collaborators`, `fork`, `views`, `preview`, `grep`, `tools` and `call` use the site's agent tools, which your plan's agent (MCP) access opens; the site says so when it does not.
 
 ## Signing in
 
@@ -79,6 +80,21 @@ No key or token is ever printed, and each is taken out of every message. `read` 
 - Anyone can read it with its link: `markest read 'https://marke.st/p/01J…#key=…'` — no account needed. `--remember` keeps that key here too.
 - `markest link <id>` prints the link that shares it, key and all.
 - Lose the key and the artifact cannot be read by anyone, Markest included.
+
+## Secrets
+
+A markdown fence opened as ```` ```secret <name> ```` is a secret slot: it holds a credential the document needs, and no reader of the artifact sees its value.
+
+```sh
+markest secret list <artifact>                                  # names and states, never values
+markest secret set <artifact> "Stripe key" --env STRIPE_KEY     # or --file <path>, or pipe it in
+markest secret set <artifact> "Stripe key" --env STRIPE_KEY --sealed
+markest secret run <artifact> --env STRIPE_KEY="Stripe key" -- ./deploy.sh
+```
+
+- `set` takes the value from an environment variable, a file or standard input, so it never appears in your shell history. With `--sealed` it is sealed on this machine with the key kept for the artifact, and the site only holds an envelope.
+- `run` starts the command directly, never through a shell, with the secrets in its environment, and exits with its exit code. Its output passes through a masker that replaces each value, and its base64 and URL-encoded forms, with `[secret]`: a guard against showing one by accident, not against a program that sets out to reveal it.
+- A slot that agents may only ask for waits for your approval with `--wait`.
 
 ## Keys
 

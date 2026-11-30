@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1 — 2026-11-28
+
+### New
+- **`markest list --signing on|off`** and **`--signing-status <s>`** (`unsent`, `out`, `completed`, `declined` or `cancelled`: where an artifact's latest signing request stands) find artifacts by e-signing, and the list gains a SIGNING column when the site reports it.
+
+### Fixed
+- A system secret store that answers slowly is no longer taken for one that cannot be used. On a Windows machine short of memory, Windows PowerShell can take over 40 seconds to start: the Data Protection API calls now get 120 seconds, and a program stopped for time is reported as a timeout rather than as the code its stopping left behind.
+
+### Changed
+- The README documents `markest secret list`, `set` and `run`.
+- A test run leaves nothing in the system's temporary directory: each test process works in a folder of its own, removed when it exits.
+
 ## 0.4.0 — 2026-11-27
 
 ### New

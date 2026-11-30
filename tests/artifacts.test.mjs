@@ -66,6 +66,38 @@ test('list refuses what it cannot ask', async () => {
     }
 });
 
+test('list finds artifacts by e-signing, and says where each stands', async () => {
+    await withSite({}, async (site, markest) => {
+        const contract = site.addPaste({ title: 'Contract', signing: true, signing_status: 'out' });
+        const agreement = site.addPaste({ title: 'Agreement', signing: true, signing_status: 'completed' });
+        const draft = site.addPaste({ title: 'Draft', signing: true });
+        const notes = site.addPaste({ title: 'Notes', signing: false });
+
+        const all = await markest(['list']);
+        assert.equal(all.code, 0, all.stderr);
+        assert.match(all.stdout.split('\n')[0], /^ID +VISIBILITY +SIGNING +DOCS +UPDATED \(UTC\) +TITLE$/);
+        assert.match(all.stdout, new RegExp(contract.id + ' +unlisted +out +0'));
+        assert.match(all.stdout, new RegExp(agreement.id + ' +unlisted +completed +0'));
+        assert.match(all.stdout, new RegExp(draft.id + ' +unlisted +on +0'), 'switched on, never sent');
+        assert.match(all.stdout, new RegExp(notes.id + ' +unlisted +off +0'));
+
+        const titles = async (argv) => JSON.parse((await markest(['list', ...argv, '--json'])).stdout).pastes.map((one) => one.title).sort();
+        assert.deepEqual(await titles(['--signing', 'on']), ['Agreement', 'Contract', 'Draft']);
+        assert.deepEqual(await titles(['--signing', 'OFF']), ['Notes']);
+        assert.deepEqual(await titles(['--signing-status', 'completed']), ['Agreement']);
+        assert.deepEqual(await titles(['--signing', 'on', '--signing-status', 'unsent']), ['Draft']);
+        assert.deepEqual(site.requests.at(-1).query, { offset: '0', signing: 'on', signing_status: 'unsent' });
+    });
+});
+
+test('list refuses an e-signing filter it cannot ask', async () => {
+    for (const [argv, said] of [[['list', '--signing', 'maybe'], /--signing is on or off/], [['list', '--signing-status', 'signed'], /--signing-status is one of unsent, out, completed, declined, cancelled/]]) {
+        const out = await run(argv);
+        assert.equal(out.code, 2);
+        assert.match(out.stderr, said);
+    }
+});
+
 test('show gives the settings and documents, not their text, marking the one it opens on', async () => {
     await withSite({}, async (site, markest) => {
         const paste = site.addPaste({ title: 'Plan', folder: 'work', defaultPath: 'b.md', documents: [{ path: 'a.md', content: 'secret words' }, { path: 'b.md', content: 'more', title: 'Bee' }] });

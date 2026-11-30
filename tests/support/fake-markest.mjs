@@ -130,13 +130,18 @@ export async function startFakeMarkest({ requireApproval = false, permissions = 
             if (!can('list_own')) return error(res, 403, 'API key does not have list_own permission.');
             const query = (url.searchParams.get('query') ?? '').toLowerCase();
             const all = [...pastes.values()].filter((paste) => paste.owner === 'me' && (query === '' || String(paste.title ?? '').toLowerCase().includes(query))
-                && (!url.searchParams.get('folder') || paste.folder === url.searchParams.get('folder')) && (!url.searchParams.get('visibility') || paste.visibility === url.searchParams.get('visibility')));
+                && (!url.searchParams.get('folder') || paste.folder === url.searchParams.get('folder')) && (!url.searchParams.get('visibility') || paste.visibility === url.searchParams.get('visibility'))
+                // E-signing, as the site reads it (SigningFilter): on/off, and the latest request's state, unsent when never sent
+                && (!url.searchParams.get('signing') || Boolean(paste.signing) === (url.searchParams.get('signing') === 'on'))
+                && (!url.searchParams.get('signing_status') || (paste.signing_status ?? 'unsent') === url.searchParams.get('signing_status')));
             const limit = Number(url.searchParams.get('limit') ?? 100);
             const offset = Number(url.searchParams.get('offset') ?? 0);
             const page = all.slice(offset, offset + limit);
             const hasMore = offset + page.length < all.length;
             return send(res, 200, {
-                pastes: page.map((paste) => ({ ...describe(paste), folder: paste.folder, document_count: paste.documents.length, created_at: paste.created_at, updated_at: paste.updated_at, expires_at: paste.expiresAt })),
+                pastes: page.map((paste) => ({ ...describe(paste), folder: paste.folder, document_count: paste.documents.length, created_at: paste.created_at, updated_at: paste.updated_at, expires_at: paste.expiresAt,
+                    // An older site says nothing of e-signing: only a paste made with it reports it
+                    ...(paste.signing === undefined ? {} : { signing: paste.signing, signing_status: paste.signing_status ?? null }) })),
                 total: all.length, count: page.length, offset, has_more: hasMore, ...(hasMore ? { next_offset: offset + page.length } : {}),
             });
         }

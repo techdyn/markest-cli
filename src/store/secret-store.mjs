@@ -69,7 +69,11 @@ export function runProcess(command, args, { input = '', timeoutMs = 20000 } = {}
         }
         let stdout = '';
         let stderr = '';
-        const timer = setTimeout(() => child.kill(), timeoutMs);
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            child.kill();
+        }, timeoutMs);
         child.stdout.on('data', (chunk) => { stdout += chunk; });
         child.stderr.on('data', (chunk) => { stderr += chunk; });
         child.on('error', (error) => {
@@ -78,7 +82,9 @@ export function runProcess(command, args, { input = '', timeoutMs = 20000 } = {}
         });
         child.on('close', (code) => {
             clearTimeout(timer);
-            resolve({ code, stdout, stderr, error: null });
+            // A program stopped for time says so, not the code its killing left it
+            const error = timedOut ? Object.assign(new Error('it did not finish within ' + timeoutMs / 1000 + ' seconds'), { code: 'ETIMEDOUT' }) : null;
+            resolve({ code, stdout, stderr, error });
         });
         child.stdin.on('error', () => {});
         child.stdin.end(input);
@@ -114,6 +120,14 @@ export function fileStore(folder) {
     };
 }
 
+/**
+ * How long the Data Protection API's PowerShell may take. It is usually under a
+ * second, but a cold Windows PowerShell on a machine short of memory was seen to
+ * take from three to over forty seconds to start, and one sealing took 31; the
+ * twenty seconds other store programs get refused a store that worked.
+ */
+export const DPAPI_TIMEOUT_MS = 120000;
+
 // DPAPI, under the account, with this command's own entropy: what one sealed, only that account's login opens
 const DPAPI = (verb) => "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;"
     + '$d=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());'
@@ -126,7 +140,7 @@ export function dpapiStore(folder, { env = {}, run = runProcess } = {}) {
     const powershell = join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const call = async (verb, base64) => {
         const script = Buffer.from(DPAPI(verb), 'utf16le').toString('base64');
-        const result = await run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', script], { input: base64 });
+        const result = await run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', script], { input: base64, timeoutMs: DPAPI_TIMEOUT_MS });
         if (result.code !== 0) throw unavailable('The Windows Data Protection API', result);
         return result.stdout.trim();
     };

@@ -1,6 +1,6 @@
 {
   "name": "markest-cli",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Publish, read and manage Markest artifacts from the command line, including artifacts encrypted end to end",
   "keywords": [
@@ -29,8 +29,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test \"tests/**/*.test.mjs\"",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/site/**\" --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=85 \"tests/**/*.test.mjs\"",
+    "test": "node --import ./tests/support/temp-sandbox.mjs --test \"tests/**/*.test.mjs\"",
+    "coverage": "node --import ./tests/support/temp-sandbox.mjs --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/site/**\" --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=85 \"tests/**/*.test.mjs\"",
     "mutate": "node scripts/mutate.mjs",
     "start": "node bin/markest.mjs"
   },
