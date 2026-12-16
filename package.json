@@ -1,7 +1,6 @@
 {
   "name": "markest-cli",
-  "version": "0.4.1",
-  "private": true,
+  "version": "0.4.2",
   "description": "Publish, read and manage Markest artifacts from the command line, including artifacts encrypted end to end",
   "keywords": [
     "markest",
@@ -11,7 +10,11 @@
     "mcp",
     "end-to-end-encryption"
   ],
+  "author": "Techster Ltd",
   "homepage": "https://marke.st",
+  "bugs": {
+    "url": "https://github.com/techdyn/markest-cli/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/techdyn/markest-cli.git"

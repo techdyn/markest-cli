@@ -1,4 +1,4 @@
-# markest
+# Markest CLI
 
 Markest from the command line: publish a folder as one artifact, read and manage your artifacts, and work with artifacts **encrypted end to end** — sealed on your machine, so the site only ever holds ciphertext. It also runs a small **MCP server** that gives an AI agent the same end-to-end tools.
 
@@ -9,13 +9,13 @@ markest publish ./notes --sealed           # encrypted end to end; the address c
 markest read https://marke.st/p/01J…#key=… # opens it again, here
 ```
 
-It needs Node 20.19 or later and has no dependencies. Install it from GitHub:
+It needs Node 20.19 or later and has no dependencies. Install it from npm:
 
 ```bash
-npm install -g github:techdyn/markest-cli
+npm install -g markest-cli
 ```
 
-or run it from a checkout with `node bin/markest.mjs`, or `npm link` there to put `markest` on your PATH.
+or run one command without installing, with `npx markest-cli <command>`. It can also be installed from GitHub (`npm install -g github:techdyn/markest-cli`), or run from a checkout with `node bin/markest.mjs`, or `npm link` there to put `markest` on your PATH.
 
 ## Commands
 

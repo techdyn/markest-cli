@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 — 2026-12-16
+
+### Changed
+- Published on npm as `markest-cli`: install with `npm install -g markest-cli`, or run a command with `npx markest-cli <command>`. Installing from GitHub still works. The commands are the same as in 0.4.1.
+- The package names its author and where to report a problem, and the README is titled Markest CLI.
+
 ## 0.4.1 — 2026-11-28
 
 ### New
