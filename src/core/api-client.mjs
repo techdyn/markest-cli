@@ -9,13 +9,17 @@
  *              when it says nothing, a minute at most, editor/image-transfer's
  *              rule) and is tried again, up to five times; a 503 does too, unless
  *              it asks for longer than a minute - the site is being updated -
- *              when the command stops and says so. A lost connection, a 502 or a
+ *              when the command stops and says so; a request made with
+ *              `wait: false` is never waited for, and its refusal carries the
+ *              seconds the site asked for. A lost connection - a request that
+ *              timed out is one - a 502 or a
  *              504 is tried again twice, and only for a request that is safe to
  *              repeat. The key and the sign-in's tokens, and anything shaped
  *              like either, are removed from every message the client passes on.
+ *              An answer asked for as `bytes` is handed over as it came.
  *
  * @input `{ baseUrl, key | auth, fetch, sleep, timeoutMs, onWait, version }`
- * @output `{ request(method, path, options) -> { status, body, text }, requests }`; ApiError
+ * @output `{ request(method, path, options) -> { status, body, text, bytes? }, requests }`; ApiError
  * @dependencies cli/shared
  */
 
@@ -29,11 +33,13 @@ const MAX_WAIT_SECONDS = 60;
 const RETRIES = [1000, 2000];
 
 export class ApiError extends Error {
-    constructor(message, { status = 0, body = null, lost = false } = {}) {
+    constructor(message, { status = 0, body = null, lost = false, retryAfter = null } = {}) {
         super(message);
         this.status = status;
         this.body = body;
         this.lost = lost;
+        // The seconds a 429 or a 503 asked to be left alone for, when it said
+        this.retryAfter = retryAfter;
     }
 }
 
@@ -141,8 +147,8 @@ export function createClient({ baseUrl, key = '', auth = null, fetch = globalThi
                 const seconds = Number(response.headers.get('retry-after'));
                 const { text, parsed } = await answerOf(response);
                 const message = redact(messageOf(parsed) ?? text.slice(0, 200), secrets());
-                if ((status === 503 && Number.isFinite(seconds) && seconds > MAX_WAIT_SECONDS) || waits >= MAX_WAITS) {
-                    throw new ApiError(status === 503 ? 'The site is unavailable for now: ' + message : 'Too many requests: ' + message, { status, body: parsed });
+                if (options.wait === false || (status === 503 && Number.isFinite(seconds) && seconds > MAX_WAIT_SECONDS) || waits >= MAX_WAITS) {
+                    throw new ApiError(status === 503 ? 'The site is unavailable for now: ' + message : 'Too many requests: ' + message, { status, body: parsed, retryAfter: Number.isFinite(seconds) && seconds > 0 ? seconds : null });
                 }
                 const wait = retryAfterMs(response.headers.get('retry-after'));
                 onWait({ status, ms: wait });
@@ -155,6 +161,8 @@ export function createClient({ baseUrl, key = '', auth = null, fetch = globalThi
                 await sleep(RETRIES[retries++]);
                 continue;
             }
+            // A file, as its own bytes: only an answer that is one, so a refusal is still read as words
+            if (options.bytes && status >= 200 && status < 300) return { status, body: null, text: '', bytes: Buffer.from(await response.arrayBuffer()) };
             const { text, parsed } = await answerOf(response);
             // Stryker disable next-line ConditionalExpression,EqualityOperator: equivalent - fetch hands over no status under 200, and a 300 is a redirect, refused above
             if (status >= 200 && status < 300) return { status, body: parsed, text };

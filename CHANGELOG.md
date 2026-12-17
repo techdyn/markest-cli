@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+### New
+- **`markest site check <folder|zip>`** says what importing a website made elsewhere would do, and makes nothing: a summary, then the issues grouped by category, each with its files and what to do. `--json` prints the report as one object.
+- **`markest site import <folder|zip> --name <name> --slug <slug>`** makes a new private draft site from it. Nothing is published: a site is published by a person, in Markest.
+  - A report with nothing to approve is imported at once. One that needs approval is printed with the exact command that imports it as reviewed (`--accept <digest>`), and the command stops with exit code 3. Files that may hold secrets also need `--acknowledge-sensitive`.
+  - If the files changed after the review, the site answers with the new report to review, exit code 3 again.
+  - The same import run again returns the draft already made: a create carries an idempotency key made from the files, the name, the slug and the workspace (or `--idempotency-key`), which is never printed. A create whose answer never came is sent once more with that key, and never without one.
+  - Also `--workspace`, `--source-label`, `--licence` and `--format auto|static|markest-site`.
+- **`markest site download <site-id>`** writes one of your sites as a zip, as it is being worked on or, with `--live`, as it is live; `--out` names the file, and a file already there is left alone unless `--force`.
+- A folder is sent as one zip made by the command itself, the same bytes every time: stored entries, sorted names, a fixed date. Hidden files and folders (`.git/`, `.env*`), `node_modules/`, whatever `.markestignore` names and symbolic links are never sent, and a folder of more than 600 files or 50 MB is refused before anything is sent.
+- **Exit code 5**, for the `site` commands: the site is busy (429 or 503, with `retry_after` in `--json` when it said how long) or the connection was lost or timed out, so the same command is safe to run again. Codes 0 to 4 mean what they did; for the `site` commands a refusal is exit 4 with `error.code` in `--json`.
+
+### Changed
+- The README documents the `site` commands, their `--json` objects and the exit codes.
+
+### Fixed
+- `markest secret run` masks secrets whose appearances overlap in a command's output as one stretch. Before, with two values where the end of one is the start of the other, the part of the second past the first was shown.
+- A multi-line secret whose lines end with a lone carriage return now has each of its lines masked on its own, as one with LF or CRLF endings already had.
+
 ## 0.4.2 — 2026-12-16
 
 ### Changed

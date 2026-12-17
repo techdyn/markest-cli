@@ -9,7 +9,8 @@
  *              as it is. A tool's answer is its structured content when it has
  *              one, else its text; a tool that refuses says why, and that is the
  *              error. Only a tool that only reads is tried again after a lost
- *              connection.
+ *              connection; a connection that stayed lost, and the wait a busy
+ *              site asked for, are told on with the refusal.
  *
  * @input A client from cli/core/api-client
  * @output `{ call(name, args, { reads }), tools() }`; AgentError
@@ -25,11 +26,13 @@ export const PROTOCOL_VERSION = '2025-06-18';
 const MAX_PAGES = 20;
 
 export class AgentError extends Error {
-    constructor(message, { status = 0, code = null, tool = null } = {}) {
+    constructor(message, { status = 0, code = null, tool = null, lost = false, retryAfter = null } = {}) {
         super(message);
         this.status = status;
         this.code = code;
         this.tool = tool;
+        this.lost = lost;
+        this.retryAfter = retryAfter;
     }
 }
 
@@ -55,7 +58,7 @@ export function createAgent(client) {
                 idempotent,
             });
         } catch (error) {
-            if (error instanceof ApiError) throw new AgentError(error.message, { status: error.status, code: error.body?.error?.code ?? null });
+            if (error instanceof ApiError) throw new AgentError(error.message, { status: error.status, code: error.body?.error?.code ?? null, lost: error.lost, retryAfter: error.retryAfter });
             throw error;
         }
         const body = answer.body;

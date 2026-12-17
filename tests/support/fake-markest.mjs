@@ -4,19 +4,21 @@
  *              port: the REST API - creating, listing, reading, changing and
  *              deleting artifacts, their documents, images and versions, and
  *              visibility through its one door - the public API a browser
- *              reads, drafts with no account, and the agent tools (support/
- *              fake-agent). Each answers as the site does, with its permission
+ *              reads, drafts with no account, site imports (support/
+ *              fake-imports), a site's zip at a signed link, and the agent
+ *              tools (support/fake-agent). Each answers as the site does, with its permission
  *              and ownership refusals. Every request is recorded, a test can
  *              answer any one itself first, and seed artifacts directly.
  *
- * @input `{ requireApproval, permissions, tools, agentAccess, pageSize, drafts }`
- * @output `{ url, requests, pastes, agent, addPaste(fields), answerOnce(match, handler), close() }`
- * @dependencies node:http, node:crypto, cli/tests/support/fake-agent
+ * @input `{ requireApproval, permissions, tools, agentAccess, pageSize, drafts, report, siteZip }`
+ * @output `{ url, requests, pastes, agent, imports, addPaste(fields), answerOnce(match, handler), close() }`
+ * @dependencies node:http, node:crypto, cli/tests/support/fake-agent, cli/tests/support/fake-imports
  */
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { fakeAgent } from './fake-agent.mjs';
+import { fakeImports } from './fake-imports.mjs';
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let serial = 0;
@@ -41,12 +43,13 @@ function typeOf(path, given) {
 
 const SETTABLE = ['title', 'folder', 'tags', 'default_path', 'expires_in', 'burn_after_reading', 'track_versions', 'proxy_images'];
 
-export async function startFakeMarkest({ requireApproval = false, permissions = ['create_paste', 'read_own', 'delete_own', 'list_own'], tools = {}, agentAccess = true, pageSize = 0, drafts = { enabled: true } } = {}) {
+export async function startFakeMarkest({ requireApproval = false, permissions = ['create_paste', 'read_own', 'delete_own', 'list_own'], tools = {}, agentAccess = true, pageSize = 0, drafts = { enabled: true }, report, siteZip = null } = {}) {
     const requests = [];
     const pastes = new Map();
     const overrides = [];
     const agent = fakeAgent({ tools, agentAccess, pageSize });
     let base = '';
+    const imports = fakeImports({ report, newId, base: () => base });
 
     const send = (res, status, body, type = 'application/json') => {
         res.writeHead(status, { 'Content-Type': type });
@@ -93,7 +96,7 @@ export async function startFakeMarkest({ requireApproval = false, permissions = 
         return paste.signature !== null && url.searchParams.get('sig') === paste.signature && url.searchParams.get('exp') !== null ? paste : null;
     }
 
-    async function handle(req, res, bodyBytes) {
+    async function handle(req, res, bodyBytes, record) {
         const url = new URL(req.url, base);
         const path = url.pathname;
         const body = (() => {
@@ -110,6 +113,13 @@ export async function startFakeMarkest({ requireApproval = false, permissions = 
         let match;
 
         if (path === '/mcp' && req.method === 'POST') return agent.answerAgent(req, res, body, (status, answer) => send(res, status, answer));
+        if (path === '/api/v2/sites/imports' && req.method === 'POST') return imports.answerImport(req, res, record, (status, answer) => send(res, status, answer));
+        // A site's zip at its signed link: the link is its own credential, so one sent with it is refused here to be seen
+        if (path.startsWith('/site-download/') && req.method === 'GET') {
+            if (req.headers.authorization || url.searchParams.get('_hash') !== 'signed' || siteZip === null) return send(res, 404, 'Not found.', 'text/plain');
+            res.writeHead(200, { 'Content-Type': 'application/zip' });
+            return res.end(siteZip);
+        }
         if (path === '/api/v1/drafts') {
             if (req.method === 'GET') return send(res, 200, { enabled: drafts.enabled, visibility: 'unlisted', max_documents: 10, max_total_bytes: 262144, html: false, images: false });
             if (req.headers.authorization) return error(res, 400, 'A draft is published with no credential.');
@@ -277,10 +287,10 @@ export async function startFakeMarkest({ requireApproval = false, permissions = 
             const at = overrides.findIndex((one) => one.match(record));
             if (at !== -1) {
                 const [one] = overrides.splice(at, 1);
-                const handled = await one.handler(req, res, record, () => handle(req, res, bodyBytes));
+                const handled = await one.handler(req, res, record, () => handle(req, res, bodyBytes, record));
                 if (handled !== false) return;
             }
-            await handle(req, res, bodyBytes);
+            await handle(req, res, bodyBytes, record);
         });
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -291,6 +301,7 @@ export async function startFakeMarkest({ requireApproval = false, permissions = 
         requests,
         pastes,
         agent,
+        imports,
         addPaste,
         writes: () => requests.filter((one) => one.method !== 'GET'),
         /** Answer the next request `match` accepts with `handler(req, res, record, proceed)`. */

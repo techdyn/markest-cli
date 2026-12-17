@@ -1,6 +1,6 @@
 {
   "name": "markest-cli",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Publish, read and manage Markest artifacts from the command line, including artifacts encrypted end to end",
   "keywords": [
     "markest",

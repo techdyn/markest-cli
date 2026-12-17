@@ -179,3 +179,12 @@ test('a result that is no object is no answer the tool can read', async () => {
         await assert.rejects(agent.call('x'), (error) => error instanceof AgentError && error.message === 'The site gave no answer the tool can read.' && error.status === 200, String(result));
     }
 });
+
+test('a lost connection and a wait the site asked for are told on as they were', async () => {
+    const lost = createAgent({ request: async () => { throw new ApiError('The connection to the site was lost: ECONNRESET', { lost: true }); } });
+    await assert.rejects(lost.call('x'), (error) => error instanceof AgentError && error.lost === true && error.retryAfter === null && error.status === 0);
+    const busy = createAgent({ request: async () => { throw new ApiError('Too many requests: slow', { status: 429, retryAfter: 9 }); } });
+    await assert.rejects(busy.call('x'), (error) => error instanceof AgentError && error.lost === false && error.retryAfter === 9 && error.status === 429);
+    assert.equal(new AgentError('x').lost, false);
+    assert.equal(new AgentError('x').retryAfter, null);
+});

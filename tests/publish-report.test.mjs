@@ -14,7 +14,7 @@ const result = (status, extra = {}) => ({
 test('each exit code means one thing', () => {
     assert.deepEqual(['published', 'updated', 'unchanged', 'dry_run', 'approval_required', 'incomplete', 'failed', 'refused', 'usage', 'odd'].map((status) => exitCodeFor({ status })),
         [0, 0, 0, 0, 3, 1, 1, 4, 2, 1]);
-    assert.deepEqual(EXIT, { OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4 });
+    assert.deepEqual(EXIT, { OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4, TEMPORARY: 5 });
 });
 
 test('read by a person, stdout is the address alone; everything else goes to stderr, without control characters', () => {

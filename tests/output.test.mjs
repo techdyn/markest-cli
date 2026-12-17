@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { EXIT, jsonLine, printable, table } from '../src/core/output.mjs';
 
 test('each exit code means one thing', () => {
-    assert.deepEqual(EXIT, { OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4 });
+    assert.deepEqual(EXIT, { OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4, TEMPORARY: 5 });
     assert.ok(Object.isFrozen(EXIT));
 });
 

@@ -2,8 +2,10 @@
  * @module cli/core/output
  * @description How every command answers. Exit codes each mean one thing: 0
  *              done, 1 failed or done only in part, 2 asked wrongly, 3 waiting
- *              for the account holder to confirm in a browser, 4 refused as it
- *              stands with nothing sent. Read by a person, what a script would
+ *              for the account holder to confirm in a browser or to approve
+ *              a report, 4 refused as it stands, 5 refused for now - the site
+ *              is busy, or the connection was lost - and safe to try again.
+ *              Read by a person, what a script would
  *              capture goes to stdout and everything else to stderr; with
  *              `--json`, stdout is one object. File names and the site's words
  *              reach a terminal without their control characters. Pure.
@@ -13,7 +15,7 @@
  * @dependencies None
  */
 
-export const EXIT = Object.freeze({ OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4 });
+export const EXIT = Object.freeze({ OK: 0, FAILED: 1, USAGE: 2, AWAITING_APPROVAL: 3, REFUSED: 4, TEMPORARY: 5 });
 
 /** Text safe to print: no escape sequences, no other control characters. */
 export function printable(text) {

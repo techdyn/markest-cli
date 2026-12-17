@@ -342,3 +342,55 @@ test('a sign-in is renewed only for a 401, a bodiless one too, and a renewal tha
     const refused = createClient({ baseUrl: 'https://marke.st', auth: failing, fetch: async () => new Response(null, { status: 401 }) });
     await assert.rejects(refused.request('GET', '/c'), (error) => error.status === 401 && error.message === 'no status here');
 });
+
+test('a request that must not wait is refused at once on a 429 or a 503, saying how long the site asked for', async () => {
+    await withStub([
+        { status: 429, headers: { 'Retry-After': '7' }, body: { error: { code: 'rate_limited', message: 'Slow down.' } } },
+        { status: 503, headers: { 'Retry-After': '2' }, body: { error: { code: 'busy', message: 'Busy.' } } },
+        { status: 503, body: { error: { code: 'busy', message: 'Busy.' } } },
+        { status: 429, headers: { 'Retry-After': '0' } },
+        { status: 429, headers: { 'Retry-After': 'soon' } },
+    ], async ({ site, client, waits }) => {
+        await assert.rejects(client.request('POST', '/x', { wait: false }), (error) => error instanceof ApiError && error.status === 429 && error.retryAfter === 7 && error.message === 'Too many requests: Slow down.' && error.body.error.code === 'rate_limited');
+        await assert.rejects(client.request('POST', '/x', { wait: false }), (error) => error.status === 503 && error.retryAfter === 2 && error.message === 'The site is unavailable for now: Busy.');
+        await assert.rejects(client.request('POST', '/x', { wait: false }), (error) => error.status === 503 && error.retryAfter === null);
+        await assert.rejects(client.request('POST', '/x', { wait: false }), (error) => error.status === 429 && error.retryAfter === null, 'no wait asked is none');
+        await assert.rejects(client.request('POST', '/x', { wait: false }), (error) => error.status === 429 && error.retryAfter === null, 'a wait that is no number is none');
+        assert.deepEqual(waits, [], 'nothing was waited for');
+        assert.equal(site.seen.length, 5, 'and nothing asked twice');
+    });
+});
+
+test('a wait that ran out, and any other refusal, carry what the site asked: seconds, or nothing', async () => {
+    await withStub([...Array.from({ length: 6 }, () => ({ status: 429, headers: { 'Retry-After': '3' } })), { status: 404, body: { error: 'Gone.' } }], async ({ client, waits }) => {
+        await assert.rejects(client.request('GET', '/x'), (error) => error.status === 429 && error.retryAfter === 3);
+        assert.equal(waits.length, 5);
+        await assert.rejects(client.request('GET', '/x'), (error) => error.status === 404 && error.retryAfter === null && error.lost === false);
+    });
+});
+
+test('an answer asked for as bytes is its bytes, untouched; a refusal is still read as words', async () => {
+    const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0xfe, 0x80]);
+    const answers = [new Response(zip, { status: 200, headers: { 'content-type': 'application/zip' } }), new Response('{"error":"Not found."}', { status: 404 })];
+    const client = createClient({ baseUrl: 'http://site.test', key: '', fetch: async () => answers.shift() });
+    const answer = await client.request('GET', '/site-download/x', { bytes: true, accept: 'application/zip' });
+    assert.equal(answer.status, 200);
+    assert.ok(Buffer.isBuffer(answer.bytes) && answer.bytes.equals(zip));
+    assert.equal(answer.body, null);
+    assert.equal(answer.text, '');
+    await assert.rejects(client.request('GET', '/site-download/x', { bytes: true }), (error) => error.status === 404 && error.message === 'Not found.');
+    const plain = createClient({ baseUrl: 'http://site.test', key: '', fetch: async () => new Response('{"a":1}', { status: 200 }) });
+    assert.equal((await plain.request('GET', '/a')).bytes, undefined, 'only when asked');
+});
+
+test('a request that timed out is a lost connection', async () => {
+    const server = createServer(() => { /* never answers */ });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+        const client = createClient({ baseUrl: 'http://127.0.0.1:' + server.address().port, key: KEY, timeoutMs: 50 });
+        await assert.rejects(client.request('POST', '/x', { body: Buffer.from('x') }), (error) => error instanceof ApiError && error.lost === true && error.status === 0 && /^The connection to the site was lost: /.test(error.message));
+    } finally {
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(resolve));
+    }
+});

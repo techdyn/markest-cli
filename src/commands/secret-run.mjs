@@ -40,8 +40,9 @@ export function mappingsFrom(entries) {
     const mappings = [];
     for (const entry of entries) {
         const at = entry.indexOf('=');
-        const variable = at < 0 ? '' : entry.slice(0, at);
-        const name = at < 0 ? '' : entry.slice(at + 1);
+        // With no "=" the entry is refused on the next line, whatever these two hold
+        const variable = entry.slice(0, at);
+        const name = entry.slice(at + 1);
         if (at < 0 || name === '') return { usageError: '--env takes <VAR>=<secret name>; "' + printable(entry) + '" is not that' };
         if (!VARIABLE.test(variable)) return { usageError: '"' + printable(variable) + '" is not a variable name (letters, digits and _, not starting with a digit)' };
         if (mappings.some((one) => one.variable === variable)) return { usageError: 'The variable ' + variable + ' is given twice' };
@@ -115,6 +116,7 @@ function runChild(ctx, env, patterns) {
             resolve({ error });
             return;
         }
+        // Stryker disable next-line ArrayDeclaration: equivalent - Promise.all waits for nothing more when a text stands among the streams
         const streams = [];
         if (child.stdout) streams.push(maskStream(child.stdout, patterns, (text) => ctx.stdout.write(text)));
         if (child.stderr) streams.push(maskStream(child.stderr, patterns, (text) => ctx.stderr.write(text)));
@@ -162,6 +164,7 @@ export async function runSecret(ctx) {
             spent.push({ ...mapping, value });
         }
     } catch (error) {
+        // Stryker disable next-line ConditionalExpression: equivalent - a refusal always carries its message, so it is said and stopped the same on either path
         if (!isRefusal(error)) {
             say(error?.message ?? error);
             stopped();

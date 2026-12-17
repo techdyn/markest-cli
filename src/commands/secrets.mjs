@@ -107,6 +107,7 @@ ended by a signal.
         if (action === 'run') return parseRun(values, positionals, afterDashes, (references) => artifactsFrom(references, { usage: 'markest secret run <artifact> --env <VAR>=<name> -- <command>' }));
         if (values.wait) return { usageError: '--wait belongs to run: ' + RUN_USAGE };
         if (afterDashes !== null && afterDashes.length > 0) return { usageError: 'Nothing is given after -- here; it is for the command run by secret run' };
+        // Stryker disable next-line ArrayDeclaration: equivalent - with no --env there is not more than one, whatever stands in for none
         if ((values.env ?? []).length > 1) return { usageError: 'Give --env once' };
         values = { ...values, env: values.env?.[0] };
         if (action === 'list') {
@@ -147,7 +148,9 @@ ended by a signal.
             return EXIT.USAGE;
         }
         // Never the value, whatever the site or the system says about the request
-        const scrub = (text) => String(text ?? '').split(value).join('…');
+        // Stryker disable next-line StringLiteral: unreachable - whatever fails below is an Error, and its message is text
+        const text = (said) => String(said ?? '');
+        const scrub = (said) => text(said).split(value).join('…');
         try {
             let body = value;
             if (ctx.sealed) {
@@ -173,7 +176,9 @@ ended by a signal.
             }, (done) => 'Set "' + printable(done?.secret?.name ?? ctx.slot) + '" in ' + printable(done?.secret?.path ?? 'the artifact') + ' (' + printable(done?.secret?.state ?? '') + ').\n');
         } catch (error) {
             // A failure of this machine's own (the key store, the sealing) says what failed, never the value
-            ctx.stderr.write('markest: ' + printable(scrub(error?.message ?? error)) + '\n');
+            // Stryker disable next-line OptionalChaining: unreachable - whatever is thrown above is an Error, never null
+            const failed = error?.message ?? error;
+            ctx.stderr.write('markest: ' + printable(scrub(failed)) + '\n');
             return EXIT.FAILED;
         }
     },
@@ -181,6 +186,7 @@ ended by a signal.
 
 /** The value asked for, from its one source, with one trailing line ending dropped from a file or input; or why there is none. */
 async function valueOf(ctx) {
+    // Stryker disable next-line StringLiteral: unreachable - parse refuses a variable that is not set, in this same environment
     if (ctx.envName !== null) return { value: ctx.env[ctx.envName] ?? '' };
     let text;
     if (ctx.file !== null) {

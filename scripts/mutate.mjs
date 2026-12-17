@@ -7,7 +7,9 @@
  *              The scores are then held to their
  *              thresholds: every critical module - the keys, sealing, what is
  *              written to disk, what keeps a key out of a message, the sign-in
- *              and the vault that keeps it - at least 80,
+ *              and the vault that keeps it, the zip a site is sent as and
+ *              what a refusal exits with, and a secret's value set, handed
+ *              to a command and masked in its output - at least 80,
  *              every other module at least 60, and the package as a whole at
  *              least 60. A group named on the command line runs alone; the
  *              reports are in reports/mutation/. Each mutant's tests end
@@ -29,7 +31,7 @@ const STRYKER = join(ROOT, 'node_modules', '@stryker-mutator', 'core', 'bin', 's
 
 /** Each group's modules and the tests that are theirs. */
 export const GROUPS = {
-    core: { mutate: ['src/core/*.mjs', 'src/main.mjs', 'src/commands/registry.mjs'], tests: ['api-client', 'agent-client', 'command-kit', 'output', 'site-args', 'main', 'registry'] },
+    core: { mutate: ['src/core/*.mjs', '!src/core/mask-stream.mjs', 'src/main.mjs', 'src/commands/registry.mjs'], tests: ['api-client', 'agent-client', 'command-kit', 'output', 'site-args', 'main', 'registry'] },
     publish: {
         mutate: ['src/publish/*.mjs', 'src/commands/publish.mjs', '!src/publish/sealed-publish.mjs'],
         tests: ['folder-scan', 'ignore-rules', 'image-refs', 'publish-plan', 'publish-run', 'publish-report', 'publish-steps', 'secret-guard', 'publish', 'sealed-publish', 'registry'],
@@ -43,6 +45,18 @@ export const GROUPS = {
         mutate: ['src/commands/{artifacts,settings,images,history,conversation,sharing,search,tools,draft}.mjs'],
         tests: ['artifacts', 'settings', 'images', 'history', 'conversation', 'sharing', 'search', 'tools', 'draft', 'registry'],
     },
+    // A website read, zipped and sent, and what the site answered
+    site: {
+        mutate: ['src/import/{site-zip,site-input,site-outcome,site-report,site-run}.mjs'],
+        tests: ['site-zip', 'site-input', 'site-outcome', 'site-report', 'site-run', 'regression/exit-temporary', 'regression/create-retry-key'],
+    },
+    // The site commands themselves: check, import and download
+    'site-commands': {
+        mutate: ['src/import/{site-import,site-talk,site-download,site-download-file}.mjs', 'src/commands/site.mjs'],
+        tests: ['site-check', 'site-import', 'site-talk', 'site-download', 'site-download-file', 'site', 'regression/exit-temporary', 'regression/create-retry-key', 'registry'],
+    },
+    // An artifact's secret slots, and a command run with them: what keeps a value out of what is printed
+    secrets: { mutate: ['src/core/mask-stream.mjs', 'src/commands/{secrets,secret-run}.mjs'], tests: ['mask-stream', 'regression/mask-overlap', 'secret-run', 'secrets', 'registry'] },
     mcp: { mutate: ['src/mcp/*.mjs', 'src/commands/mcp.mjs'], tests: ['json-rpc', 'stdio', 'sealed-tools', 'mcp', 'registry'] },
     // Signing in, and what the command keeps
     auth: {
@@ -62,6 +76,10 @@ export const CRITICAL = [
     // A sign-in's tokens, and the key that seals everything kept
     'src/auth/oauth.mjs', 'src/auth/loopback.mjs', 'src/auth/credential.mjs', 'src/auth/sign-in-store.mjs',
     'src/store/vault.mjs', 'src/store/secret-store.mjs', 'src/store/private-file.mjs',
+    // The zip a site is sent as, what each refusal exits with, a create sent again, and a download written to disk
+    'src/import/site-zip.mjs', 'src/import/site-outcome.mjs', 'src/import/site-run.mjs', 'src/import/site-download-file.mjs',
+    // A secret's value: set, handed to a command, and masked in what it prints
+    'src/core/mask-stream.mjs', 'src/commands/secrets.mjs', 'src/commands/secret-run.mjs',
 ];
 export const CRITICAL_MIN = 80;
 export const OVERALL_MIN = 60;
