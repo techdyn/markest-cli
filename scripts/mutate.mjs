@@ -42,8 +42,8 @@ export const GROUPS = {
         tests: ['keyring', 'sealing', 'link-key', 'sealed-artifacts', 'keys', 'sealed-publish', 'sealed-reading', 'shared', 'registry'],
     },
     commands: {
-        mutate: ['src/commands/{artifacts,settings,images,history,conversation,sharing,search,tools,draft}.mjs'],
-        tests: ['artifacts', 'settings', 'images', 'history', 'conversation', 'sharing', 'search', 'tools', 'draft', 'registry'],
+        mutate: ['src/commands/{artifacts,settings,images,history,conversation,sharing,search,tools,data,workflow,template,draft}.mjs'],
+        tests: ['artifacts', 'settings', 'images', 'history', 'conversation', 'sharing', 'search', 'tools', 'data', 'workflow', 'template', 'draft', 'registry'],
     },
     // A website read, zipped and sent, and what the site answered
     site: {

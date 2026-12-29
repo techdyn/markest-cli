@@ -26,12 +26,15 @@ import { commands as conversation } from './conversation.mjs';
 import { commands as sharing } from './sharing.mjs';
 import { commands as search } from './search.mjs';
 import { commands as tools } from './tools.mjs';
+import { data } from './data.mjs';
+import { workflow } from './workflow.mjs';
+import { template } from './template.mjs';
 import { commands as keys } from './keys.mjs';
 import { commands as secrets } from './secrets.mjs';
 import { command as mcp } from './mcp.mjs';
 import { command as site } from './site.mjs';
 
-const ALL = [...auth, publish, ...draft, ...reading, ...artifacts, ...settings, ...images, ...history, ...conversation, ...sharing, ...secrets, site, ...search, ...keys, mcp, ...tools];
+const ALL = [...auth, publish, ...draft, ...reading, ...artifacts, ...settings, ...images, ...history, ...conversation, ...sharing, ...secrets, site, ...search, ...keys, mcp, data, workflow, template, ...tools];
 
 export const COMMANDS = new Map(ALL.map((one) => [one.name, one]));
 

@@ -16,14 +16,19 @@
  *              waits as `pending-image:{key}`, which the server replaces with the
  *              image's address. An image over the limit, or a file
  *              that is no image the store keeps, is refused before anything is sent.
+ *              Audio and video go the same way under a limit of their own
+ *              (editor/media-types). What a new paste holds goes
+ *              with its form in one request, so what would not fit in that is
+ *              refused with the advice to create the paste first.
  *
  * @input Files; the upload and delete addresses and token; the editor's insert and replace
  * @output Snippets in the text; transfers, announced through onTransfer and onTransferChange;
  *         images waiting for their paste, announced through onHeld
- * @dependencies editor/image-transfer
+ * @dependencies editor/image-transfer, editor/media-types
  */
 
 import { ImageTransfer, TRANSFER } from './image-transfer.js';
+import { kindOf, mediaTypeOf, playerHtml } from './media-types.js';
 
 export const PENDING_PREFIX = 'pending-image:';
 const UPLOADING_PREFIX = 'uploading:';
@@ -45,8 +50,9 @@ export function altTextFor(name) {
     return alt === '' ? 'image' : alt;
 }
 
-/** An image as a document of this type shows one. */
-export function imageSnippet(type, url, alt) {
+/** An image, or audio or video, as a document of this type shows one: in markdown they are written alike. */
+export function imageSnippet(type, url, alt, kind = 'image') {
+    if (type === 'html' && kind !== 'image') return playerHtml(kind, escapeAttribute(url), escapeAttribute(alt));
     if (type === 'html') return '<img src="' + escapeAttribute(url) + '" alt="' + escapeAttribute(alt) + '">';
     if (type === 'code') return String(url);
     return '![' + alt + '](' + url + ')';
@@ -84,6 +90,9 @@ export class ImageUploads {
         this.deleteUrl = options.deleteUrl || null;
         this.csrfToken = options.csrfToken || null;
         this.maxBytes = options.maxBytes > 0 ? options.maxBytes : Infinity;
+        this.maxMediaBytes = options.maxMediaBytes >= 0 ? options.maxMediaBytes : Infinity;
+        /** the most a paste not yet saved may hold in all: its form is one request */
+        this.maxHeldBytes = options.maxHeldBytes > 0 ? options.maxHeldBytes : Infinity;
         this.t = options.t || ((key) => key);
         this.editor = options.editor;
         this.typeOf = options.typeOf || (() => 'markdown');
@@ -118,12 +127,18 @@ export class ImageUploads {
     take(files, place) {
         const work = [];
         for (const file of Array.from(files || [])) {
-            if (!isImageFile(file)) {
+            const media = mediaTypeOf(file) !== null;
+            if (!media && !isImageFile(file)) {
                 this.toast(this.t('image_refused_not_image', { name: file.name }), 'error');
                 continue;
             }
-            if (file.size > this.maxBytes) {
-                this.toast(this.t('image_refused_too_large', { name: file.name, limit: formatBytes(this.maxBytes) }), 'error');
+            const limit = media ? this.maxMediaBytes : this.maxBytes;
+            if (file.size > limit) {
+                this.toast(this.t(media ? 'media_refused_too_large' : 'image_refused_too_large', { name: file.name, limit: formatBytes(limit) }), 'error');
+                continue;
+            }
+            if (this.pending && this.heldBytes() + file.size > this.maxHeldBytes) {
+                this.toast(this.t('media_hold_too_large', { name: file.name }), 'error');
                 continue;
             }
             work.push(this.pending ? this.hold(file, place) : this.send(file, place));
@@ -131,9 +146,16 @@ export class ImageUploads {
         return Promise.all(work).then(() => undefined);
     }
 
+    /** What a paste not yet saved holds so far, in bytes. */
+    heldBytes() {
+        let bytes = 0;
+        for (const file of this.waiting.values()) bytes += file.size;
+        return bytes;
+    }
+
     /** An image the paste already has, where the cursor is. */
-    insertExisting(url, name) {
-        this.editor.insert(imageSnippet(this.typeOf(), url, name ? altTextFor(name) : 'image'));
+    insertExisting(url, name, kind = 'image') {
+        this.editor.insert(imageSnippet(this.typeOf(), url, name ? altTextFor(name) : 'image', kind));
     }
 
     /**
@@ -150,7 +172,7 @@ export class ImageUploads {
     insertPending(key) {
         const file = this.waiting.get(key);
         if (!file) return false;
-        this.editor.insert(imageSnippet(this.typeOf(), PENDING_PREFIX + key, altTextFor(file.name)));
+        this.editor.insert(imageSnippet(this.typeOf(), PENDING_PREFIX + key, altTextFor(file.name), kindOf(mediaTypeOf(file))));
         return true;
     }
 
@@ -187,13 +209,15 @@ export class ImageUploads {
         // The type at the moment of dropping decides the snippet, whatever is shown by the time it lands.
         const type = this.typeOf();
         const alt = altTextFor(file.name);
-        const placeholder = place ? imageSnippet(type, UPLOADING_PREFIX + pendingKey(), alt) : null;
+        const media = mediaTypeOf(file);
+        const placeholder = place ? imageSnippet(type, UPLOADING_PREFIX + pendingKey(), alt, kindOf(media)) : null;
         if (placeholder) this.editor.insert(placeholder);
 
         let stopped;
         const firstStop = new Promise((resolve) => { stopped = resolve; });
         const transfer = new ImageTransfer(file, {
             url: this.transferUrl,
+            type: media,
             csrfToken: this.csrfToken,
             request: this.request || undefined,
             sleep: this.sleep || undefined,
@@ -216,7 +240,7 @@ export class ImageUploads {
             // A refused image stays listed, to say why, until it is dismissed.
             if (transfer.state !== TRANSFER.REFUSED) this.transfers = this.transfers.filter((candidate) => candidate !== transfer);
             if (transfer.state === TRANSFER.DONE) {
-                if (placeholder) this.editor.replace(placeholder, imageSnippet(type, transfer.image.url, alt));
+                if (placeholder) this.editor.replace(placeholder, imageSnippet(type, transfer.image.url, alt, kindOf(transfer.image.contentType)));
                 this.onUploaded(transfer.image);
             } else {
                 if (placeholder) this.editor.replace(placeholder, '');

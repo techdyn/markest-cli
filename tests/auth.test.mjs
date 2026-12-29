@@ -352,6 +352,10 @@ test('the sign-in commands read the vault themselves, and each says what it take
     for (const name of ['login', 'logout', 'status']) assert.equal(COMMANDS.get(name).credential, false, name);
     assert.deepEqual(COMMANDS.get('login').parse({ 'insecure-storage': true }, []), { device: false, withKey: false, insecureStorage: true });
     assert.deepEqual(COMMANDS.get('login').parse({ device: true }, []), { device: true, withKey: false, insecureStorage: false });
+    assert.deepEqual(COMMANDS.get('login').parse({ ai: true, device: true, 'insecure-storage': true }, []), {
+        scope: 'pastes.read pastes.write ai.read ai.write sites.read sites.write',
+        device: true, withKey: false, insecureStorage: true,
+    });
 });
 
 test('only a whole API key is kept: nothing before it, nothing after', async () => {

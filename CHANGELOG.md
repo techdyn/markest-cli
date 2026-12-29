@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-29
+
+- Use `markest data` to list and read services, export live or draft data, and import a JSON archive as drafts.
+- Use `markest workflow` to create drafts, start activated workflows, inspect runs and cancel a run with its receipt.
+- Use `markest template` to search Marketplace and install private copies of documents and sites.
+- Request additional permissions at sign-in with `--data`, `--workflows`, `--market` or `--ai`. Default permissions stay the same.
+
 ## 0.5.0 — 2026-12-17
 
 ### New

@@ -23,7 +23,7 @@
 import { answer, readAll, Refused, when } from '../core/command-kit.mjs';
 import { printable } from '../core/output.mjs';
 import { createClient } from '../core/api-client.mjs';
-import { AuthError, authorizeUrl, clientIdFor, exchangeCode, newState, pkce, pollDevice, revoke, startDevice } from '../auth/oauth.mjs';
+import { SCOPES, AuthError, authorizeUrl, clientIdFor, exchangeCode, newState, pkce, pollDevice, revoke, startDevice } from '../auth/oauth.mjs';
 import { listen } from '../auth/loopback.mjs';
 import { canOpenBrowser, openBrowser } from '../auth/browser.mjs';
 import { credentialFor, recordFrom } from '../auth/credential.mjs';
@@ -75,7 +75,7 @@ async function signInWithBrowser(ctx) {
     const state = newState();
     const listener = listen({ state, issuer: ctx.baseUrl, ...(ctx.waitMs ? { timeoutMs: ctx.waitMs } : {}) });
     const { redirectUri } = await listener.ready;
-    const url = authorizeUrl({ site: ctx.baseUrl, redirectUri, state, challenge });
+    const url = authorizeUrl({ site: ctx.baseUrl, scope: ctx.scope, redirectUri, state, challenge });
     ctx.stderr.write('Opening your browser to sign in to ' + ctx.baseUrl + '.\nIf it does not open, go to:\n\n  ' + url + '\n\n');
     // Stryker disable next-line LogicalOperator,ArrowFunction,ObjectLiteral: platform - a mutant here would open the account holder's own browser from a test, which hands in its own
     await (ctx.browser ?? ((address) => openBrowser(address, { env: ctx.env })))(url);
@@ -86,7 +86,7 @@ async function signInWithBrowser(ctx) {
 
 /** A code its person types at the site, where no browser opens here. */
 async function signInWithCode(ctx) {
-    const device = await startDevice({ site: ctx.baseUrl, fetch: ctx.fetch, version: ctx.version });
+    const device = await startDevice({ site: ctx.baseUrl, scope: ctx.scope, fetch: ctx.fetch, version: ctx.version });
     ctx.stderr.write('To sign in, open this page on any device:\n\n  ' + device.verification_uri + '\n\nand enter the code\n\n  ' + device.user_code
         + '\n\nIt expires in ' + Math.round((Number(device.expires_in) || 600) / 60) + ' minutes. Enter it only at ' + ctx.baseUrl + ', and only if you started this.\n');
     return { tokens: await pollDevice({ site: ctx.baseUrl, device, fetch: ctx.fetch, version: ctx.version, ...(ctx.sleep ? { sleep: ctx.sleep } : {}) }), via: 'code' };
@@ -100,6 +100,10 @@ const login = {
 
 Usage:
   markest login                  Sign in in your browser
+  markest login --ai             Request AI task and site draft access
+  markest login --market         Request Marketplace and site draft access
+  markest login --workflows      Request workflow read, draft and run access
+  markest login --data           Request data read and draft access
   markest login --device         Sign in with a code you type at marke.st on
                                  any device (chosen by itself over SSH)
   markest login --with-key       Keep an API key instead, read from stdin:
@@ -114,11 +118,13 @@ your account can read.
 Runs use the sign-in first, then MARKEST_API_KEY, then a kept key;
 MARKEST_AUTH=key or MARKEST_AUTH=oauth uses only that one.
 `,
-    flags: { device: { type: 'boolean' }, 'with-key': { type: 'boolean' }, 'insecure-storage': { type: 'boolean' } },
+    flags: { ai: { type: 'boolean' }, market: { type: 'boolean' }, workflows: { type: 'boolean' }, data: { type: 'boolean' }, device: { type: 'boolean' }, 'with-key': { type: 'boolean' }, 'insecure-storage': { type: 'boolean' } },
     parse(values, positionals) {
         if (positionals.length > 0) return { usageError: 'markest login takes no arguments: ' + login.usage };
         if (values.device && values['with-key']) return { usageError: 'Sign in with a code or keep a key, one at a time' };
-        return { device: Boolean(values.device), withKey: Boolean(values['with-key']), insecureStorage: Boolean(values['insecure-storage']) };
+        if (values['with-key'] && (values.data || values.workflows || values.market || values.ai)) return { usageError: 'Additional scopes require an OAuth login.' };
+        const extra = [values.market && 'market.read market.install', values.ai && 'ai.read ai.write', (values.market || values.ai) && 'sites.read sites.write', values.data && 'data.read data.write', values.workflows && 'workflows.read workflows.write workflows.run'].filter(Boolean);
+        return { ...(extra.length ? {scope: [SCOPES, ...extra].join(' ')} : {}), device: Boolean(values.device), withKey: Boolean(values['with-key']), insecureStorage: Boolean(values['insecure-storage']) };
     },
     credential: false,
     // Stryker disable next-line ArrowFunction: equivalent - nothing is no key needed, as false is

@@ -13,7 +13,7 @@
  *              `describeTransfer` says, for any state, what the upload list
  *              shows and which buttons it offers.
  *
- * @input A File; `{ url, csrfToken, request, sleep, retries, onChange }` -
+ * @input A File; `{ url, type (instead of the file's own), csrfToken, request, sleep, retries, onChange }` -
  *        `request({method, url, headers, body, signal, onProgress})` resolving
  *        `{status, json, header(name)}`, XMLHttpRequest by default
  * @output Transfer state for the upload list; the stored image
@@ -46,6 +46,7 @@ export class ImageTransfer {
         this.file = file;
         this.key = 'transfer-' + (++sequence);
         this.url = options.url;
+        this.type = options.type || file.type;
         this.csrfToken = options.csrfToken || null;
         this.request = options.request || xhrRequest;
         this.sleep = options.sleep || wait;
@@ -230,7 +231,7 @@ export class ImageTransfer {
             method: 'POST',
             url: this.url,
             headers: this.headers({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ name: this.file.name, size: this.size, type: this.file.type }),
+            body: JSON.stringify({ name: this.file.name, size: this.size, type: this.type }),
             signal,
         });
     }

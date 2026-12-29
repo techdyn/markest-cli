@@ -51,12 +51,12 @@ export function pkce() {
 export const newState = () => base64url(randomBytes(16));
 
 /** The address the browser is sent to. */
-export function authorizeUrl({ site, redirectUri, state, challenge }) {
+export function authorizeUrl({ site, redirectUri, state, challenge, scope = SCOPES }) {
     const query = new URLSearchParams({
         response_type: 'code',
         client_id: clientIdFor(site),
         redirect_uri: redirectUri,
-        scope: SCOPES,
+        scope,
         state,
         code_challenge: challenge,
         code_challenge_method: 'S256',
@@ -106,8 +106,8 @@ export function refreshTokens({ site, refreshToken, ...options }) {
 }
 
 /** A code to show, where no browser opens. */
-export function startDevice({ site, ...options }) {
-    return post(site, '/oauth/device_authorization', { client_id: clientIdFor(site), scope: SCOPES }, { ...options, resources: true });
+export function startDevice({ site, scope = SCOPES, ...options }) {
+    return post(site, '/oauth/device_authorization', { client_id: clientIdFor(site), scope }, { ...options, resources: true });
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
