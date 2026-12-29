@@ -1,0 +1,73 @@
+name: Publish to npm
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+concurrency:
+  group: markest-cli-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'techdyn/markest-cli' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    environment: npm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Verify release tag, main history and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
+          node <<'NODE'
+          const p = require('./package.json')
+          const assert = require('node:assert/strict')
+          assert.equal(p.name, 'markest-cli')
+          assert.equal(p.repository.url, 'git+https://github.com/techdyn/markest-cli.git')
+          assert.match(p.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
+          assert.equal(process.env.GITHUB_REF_NAME, 'v' + p.version)
+          assert.equal(require('./package-lock.json').version, p.version)
+          NODE
+      - name: Test the tagged package
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          npm run coverage
+          git diff --exit-code HEAD
+      - name: Pack and publish with npm trusted publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund npm@11.21.3
+          export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
+          version="${GITHUB_REF_NAME#v}"
+          latest=$(npm view markest-cli dist-tags.latest --prefer-online)
+          test "$version" = "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)"
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/pack.json"
+          expected=$(node -p "require(process.env.RUNNER_TEMP + '/pack.json')[0].integrity")
+          if [[ "$latest" != "$version" ]]; then
+            npm publish "$RUNNER_TEMP/markest-cli-$version.tgz" --ignore-scripts --provenance --access public --tag latest
+          fi
+          for _ in {1..60}; do
+            if [[ "$(npm view markest-cli@latest version --prefer-online)" == "$version" ]]; then
+              actual=$(npm view "markest-cli@$version" dist.integrity --prefer-online)
+              test "$actual" = "$expected"
+              echo "Verified markest-cli@$version on npm"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::npm has not confirmed the release"
+          exit 1
